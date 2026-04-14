@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Brand Monitoring Dashboard</title>
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.2/html2pdf.bundle.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      display: flex;
+      background: #eef2f7;
+    }
+
+    .sidebar {
+      width: 240px;
+      height: 100vh;
+      background: #1e293b;
+      color: white;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .sidebar h2 {
+      text-align: center;
+    }
+
+    .sidebar button {
+      width: 100%;
+      margin: 8px 0;
+      padding: 10px;
+      background: #334155;
+      border: none;
+      color: white;
+      cursor: pointer;
+      border-radius: 5px;
+    }
+
+    .sidebar button:hover {
+      background: #475569;
+    }
+
+    .main {
+      flex: 1;
+      padding: 30px;
+    }
+
+    .container {
+      max-width: 850px;
+      margin: auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+
+    h2 {
+      text-align: center;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+
+    button.scan {
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button.scan:hover {
+      background: #1e40af;
+    }
+
+    .card {
+      border-radius: 10px;
+      padding: 15px;
+      margin: 10px 0;
+      background: #fafafa;
+      border-left: 6px solid #ccc;
+    }
+
+    .high { border-color: red; }
+    .medium { border-color: orange; }
+    .low { border-color: green; }
+
+    .summary {
+      background: #f1f5ff;
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+
+    .history-item {
+      cursor: pointer;
+      padding: 6px;
+      border-bottom: 1px solid #555;
+      font-size: 14px;
+    }
+
+    .history-item:hover {
+      background: #475569;
+    }
+
+    /* Dark Mode */
+    .dark {
+      background: #0f172a;
+      color: white;
+    }
+
+    .dark .container {
+      background: #1e293b;
+    }
+
+    .dark .card {
+      background: #334155;
+      color: white;
+    }
+
+    .dark input {
+      background: #1e293b;
+      color: white;
+      border: 1px solid #555;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <h2>Dashboard</h2>
+
+    <button onclick="toggleDark()">Toggle Dark Mode</button>
+    <button onclick="downloadPDF()">Download Report</button>
+    <button onclick="clearHistory()">Clear History</button>
+    <button onclick="logout()">Sign Out</button>
+
+    <h3>History</h3>
+    <div id="historyList"></div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="container">
+
+      <h2>Brand Monitoring Dashboard</h2>
+      <h4 id="welcomeUser"></h4>
+
+      <input id="company" placeholder="Company Name">
+      <input id="domain" placeholder="Domain (e.g. oracle.com)">
+      <input id="product" placeholder="Product / Service">
+      <input id="social" placeholder="Social Handle (optional)">
+      <input id="keywords" placeholder="Keywords (comma separated)">
+
+      <button class="scan" onclick="scan()">Run Scan</button>
+
+      <h3>Risk Chart</h3>
+      <canvas id="riskChart"></canvas>
+
+      <div id="results"></div>
+
+    </div>
+  </div>
+
+<script>
+
+//  LOGIN CHECK
+if (localStorage.getItem("loggedIn") !== "true") {
+  window.location.href = "login.html";
+}
+
+// 👤 SHOW USER
+const user = localStorage.getItem("user") || "User";
+document.getElementById("welcomeUser").innerText = "Welcome, " + user;
+
+let chart = null;
+
+// 🚀 SCAN FUNCTION
+async function scan(companyInput = null, keywordInput = null) {
+
+  const company = (companyInput || document.getElementById("company").value).trim().toUpperCase();
+  const domain = document.getElementById("domain").value;
+  const product = document.getElementById("product").value;
+  const social = document.getElementById("social").value;
+
+  let keywordsInput = keywordInput || document.getElementById("keywords").value;
+
+  if (!company) {
+    alert("Enter company name");
+    return;
+  }
+
+  const keywords = keywordsInput
+    .split(",")
+    .map(k => k.trim())
+    .filter(k => k);
+
+  document.getElementById("results").innerHTML = "Scanning...";
+
+  saveHistory(company, keywords);
+
+  try {
+    const response = await fetch("http://127.0.0.1:5000/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ company, keywords, domain, product, social })
+    });
+
+    const data = await response.json();
+
+    let high = 0, medium = 0, low = 0;
+
+    let sections = {
+      High: "",
+      Medium: "",
+      Low: ""
+    };
+
+    data.forEach(item => {
+
+      if (item.risk === "High") high++;
+      else if (item.risk === "Medium") medium++;
+      else low++;
+
+      const card = `
+        <div class="card ${item.risk.toLowerCase()}">
+          <h4>${item.type}</h4>
+          <p>${item.content}</p>
+          <b>Risk: ${item.risk}</b>
+        </div>
+      `;
+
+      sections[item.risk] += card;
+    });
+
+    document.getElementById("results").innerHTML = `
+      <div class="summary">
+        High: ${high} | Medium: ${medium} | Low: ${low}
+      </div>
+
+      <h3>High Risk</h3>
+      ${sections.High}
+
+      <h3>Medium Risk</h3>
+      ${sections.Medium}
+
+      <h3>Low Risk</h3>
+      ${sections.Low}
+    `;
+
+    drawChart(high, medium, low);
+
+  } catch (err) {
+    document.getElementById("results").innerHTML = "Error connecting to backend";
+  }
+}
+
+//  CHART
+function drawChart(h, m, l) {
+  const ctx = document.getElementById("riskChart").getContext("2d");
+
+  if (chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: ["High", "Medium", "Low"],
+      datasets: [{
+        label: "Risk Levels",
+        data: [h, m, l]
+      }]
+    }
+  });
+}
+
+// 🌙 DARK MODE
+function toggleDark() {
+  document.body.classList.toggle("dark");
+}
+
+// PDF DOWNLOAD
+function downloadPDF() {
+  const company = document.getElementById("company").value || "report";
+  const keywords = document.getElementById("keywords").value || "data";
+
+  const filename = company + "_" + keywords.replaceAll(",", "_") + ".pdf";
+
+  html2pdf().from(document.querySelector(".container")).save(filename);
+}
+
+//  LOGOUT
+function logout() {
+  localStorage.clear();
+  window.location.href = "login.html";
+}
+
+//  HISTORY (NO DUPLICATES)
+function saveHistory(company, keywords) {
+
+  let history = JSON.parse(localStorage.getItem("history") || "[]");
+
+  const exists = history.some(h =>
+    h.company === company &&
+    JSON.stringify(h.keywords) === JSON.stringify(keywords)
+  );
+
+  if (!exists) {
+    history.unshift({ company, keywords });
+  }
+
+  history = history.slice(0, 10);
+
+  localStorage.setItem("history", JSON.stringify(history));
+
+  loadHistory();
+}
+
+function loadHistory() {
+  let history = JSON.parse(localStorage.getItem("history") || "[]");
+
+  let html = "";
+
+  history.forEach((h, i) => {
+    html += `
+      <div class="history-item" onclick="loadSearch(${i})">
+        ${h.company} (${h.keywords.join(", ")})
+      </div>
+    `;
+  });
+
+  document.getElementById("historyList").innerHTML = html;
+}
+
+function loadSearch(i) {
+  let history = JSON.parse(localStorage.getItem("history") || "[]");
+  let item = history[i];
+
+  document.getElementById("company").value = item.company;
+  document.getElementById("keywords").value = item.keywords.join(",");
+
+  scan(item.company, item.keywords);
+}
+
+function clearHistory() {
+  localStorage.removeItem("history");
+  loadHistory();
+}
+
+// INIT
+loadHistory();
+
+</script>
+
+</body>
+</html>
