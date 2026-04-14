@@ -3,7 +3,7 @@ from serpapi.google_search import GoogleSearch
 from textblob import TextBlob
 import dns.resolver
 
-API_KEY = "61ca2161071859faba51cdcff54f2a9b3c41fa7bcf9e0401c2817219482758ea "
+API_KEY = " your_api_key "
 
 
 
