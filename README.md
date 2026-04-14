@@ -3,6 +3,8 @@
 ## Overview
 This project is a Brand Monitoring Tool that scans online sources to detect brand mentions, fake domains, impersonations, and reputational risks.
 
+Note: Add your own SerpAPI key in scanner.py before running the project.
+
 ## Features
 - Brand keyword monitoring
 - Google search-based scanning
@@ -43,10 +45,8 @@ python app.py
 ## Limitations
 - Limited API usage
 - No database (uses local storage)
-- No real-time monitoring
 
 ## Improvements
 - Add real-time alerts
 - Use ML models for better classification
-- Integrate real social media APIs
 - Add database for storing results
